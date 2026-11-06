@@ -1,0 +1,80 @@
+<Window x:Class="WaterReminder.App.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="设置 — 你咋还不喝水啊"
+        Width="400" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Background="{StaticResource WindowBackgroundBrush}">
+    <StackPanel Margin="20">
+        <!-- 首次运行引导文案（普通设置时隐藏） -->
+        <Border x:Name="WelcomeCard" Style="{StaticResource Card}" Visibility="Collapsed" Margin="0,0,0,16">
+            <TextBlock TextWrapping="Wrap" LineHeight="22">
+                <Run Text="💧 欢迎使用「你咋还不喝水啊」！" FontWeight="Bold" FontSize="15" />
+                <LineBreak />
+                <Run Foreground="{StaticResource SubtleTextBrush}"
+                     Text="它平时贴在屏幕边缘（一条小把手，不挡内容），鼠标放上去就滑出来。" />
+                <LineBreak />
+                <Run Foreground="{StaticResource SubtleTextBrush}"
+                     Text="到点会弹出蓝色面孔：单击 = 我喝了；右键 = 稍后。托盘图标左键随时打开今日面板。" />
+            </TextBlock>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock Text="⏰ 提醒时段（此时段外暂停提醒）：" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,14" VerticalAlignment="Center">
+                    <ComboBox x:Name="StartHourBox" Width="64" />
+                    <TextBlock Text=" : " VerticalAlignment="Center" FontWeight="Bold" />
+                    <ComboBox x:Name="StartMinuteBox" Width="64" />
+                    <TextBlock Text="　到　" VerticalAlignment="Center" Foreground="{StaticResource SubtleTextBrush}" />
+                    <ComboBox x:Name="EndHourBox" Width="64" />
+                    <TextBlock Text=" : " VerticalAlignment="Center" FontWeight="Bold" />
+                    <ComboBox x:Name="EndMinuteBox" Width="64" />
+                </StackPanel>
+
+                <TextBlock Text="🔁 提醒间隔（分钟，1–480）：" FontWeight="SemiBold" />
+                <Grid Margin="0,6,0,0" Width="130" HorizontalAlignment="Left">
+                    <TextBox x:Name="IntervalBox" Padding="8,6,26,6" />
+                    <RepeatButton x:Name="UpButton" Content="▲" FontSize="8" Width="20" Height="13"
+                                  HorizontalAlignment="Right" VerticalAlignment="Top"
+                                  Margin="0,2,2,0" Padding="0" Click="OnStepUp" />
+                    <RepeatButton x:Name="DownButton" Content="▼" FontSize="8" Width="20" Height="13"
+                                  HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                  Margin="0,0,2,2" Padding="0" Click="OnStepDown" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock Text="🎈 悬浮球：" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="吸附边 " VerticalAlignment="Center" Foreground="{StaticResource SubtleTextBrush}" />
+                    <ComboBox x:Name="EdgeBox" Width="72" />
+                    <TextBlock Text="　大小 " VerticalAlignment="Center" Foreground="{StaticResource SubtleTextBrush}" />
+                    <ComboBox x:Name="SizeBox" Width="88" />
+                </StackPanel>
+                <TextBlock Text="也可以直接拖动悬浮球换边；球上右键打开菜单" Margin="0,6,0,0"
+                           Foreground="{StaticResource SubtleTextBrush}" FontSize="12" />
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock Text="💪 提醒坚持模式（被忽略 4 次机会用尽后）：" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <RadioButton x:Name="BoundedRadio" GroupName="Mode" Margin="10,8,0,2">
+                    <TextBlock Text="有界重试（推荐）：放弃这一轮，等下一个完整间隔再说" TextWrapping="Wrap" />
+                </RadioButton>
+                <RadioButton x:Name="CappedRadio" GroupName="Mode" Margin="10,2,0,2">
+                    <TextBlock Text="循环唤醒·封顶：之后每 5 分钟再弹一次，30 分钟后放弃" TextWrapping="Wrap" />
+                </RadioButton>
+                <RadioButton x:Name="EndlessRadio" GroupName="Mode" Margin="10,2,0,2">
+                    <TextBlock Text="循环唤醒·持续：之后每 5 分钟再弹一次，直到你点&quot;我喝了&quot;为止" TextWrapping="Wrap" />
+                </RadioButton>
+            </StackPanel>
+        </Border>
+
+        <Button x:Name="ApplyButton" Content="应用" Width="120" HorizontalAlignment="Right" Click="OnApply" />
+    </StackPanel>
+</Window>

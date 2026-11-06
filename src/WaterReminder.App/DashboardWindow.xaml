@@ -1,0 +1,48 @@
+<Window x:Class="WaterReminder.App.DashboardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="今日面板 — 你咋还不喝水啊"
+        Width="340" Height="460"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource WindowBackgroundBrush}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 今日概览卡片 -->
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock Text="今日已喝" Foreground="{StaticResource SubtleTextBrush}" FontSize="13" />
+                <StackPanel Orientation="Horizontal" Margin="0,4">
+                    <TextBlock x:Name="CountText" Text="0" FontSize="40" FontWeight="Bold"
+                               Foreground="{StaticResource PrimaryDeepBrush}" />
+                    <TextBlock Text=" 次" FontSize="18" VerticalAlignment="Bottom" Margin="4,0,0,8"
+                               Foreground="{StaticResource SubtleTextBrush}" />
+                </StackPanel>
+                <TextBlock x:Name="NextText" Text="下次提醒 --:--" FontSize="13"
+                           Foreground="{StaticResource SubtleTextBrush}" />
+            </StackPanel>
+        </Border>
+
+        <!-- 今日时间点 -->
+        <Border Style="{StaticResource Card}" Grid.Row="1" Margin="0,16,0,16" Padding="16,12">
+            <DockPanel>
+                <TextBlock Text="🕐 今日喝水时间" DockPanel.Dock="Top" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <TextBlock x:Name="EmptyText" Text="还没有记录，点下方按钮记第一杯 💧"
+                           Foreground="{StaticResource SubtleTextBrush}" FontSize="13"
+                           TextWrapping="Wrap" Visibility="Collapsed" />
+                <ListBox x:Name="TimesList" BorderThickness="0" Background="Transparent" FontSize="14" />
+            </DockPanel>
+        </Border>
+
+        <!-- 操作 -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="SettingsButton" Content="⚙ 设置(_S)" Style="{StaticResource GhostButton}"
+                    Margin="0,0,10,0" Click="OnSettings" />
+            <Button x:Name="DrinkButton" Content="💧 我喝了一杯(_D)" Click="OnDrink" />
+        </StackPanel>
+    </Grid>
+</Window>
