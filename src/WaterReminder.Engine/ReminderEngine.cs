@@ -133,12 +133,19 @@ public sealed class ReminderEngine
         BeginWait();
     }
 
-    /// <summary>修改提醒间隔，立即生效：倒计时从当前时刻按新间隔重新起算。</summary>
+    /// <summary>修改提醒间隔，立即生效：无论当前处于倒计时/提醒/重试/循环何种状态，
+    /// 一律重置为从当前时刻起算的完整新间隔倒计时（相当于"从 0 重新计时"）。
+    /// 若此刻正在提醒弹出，先发 HideReminder 让 UI 收起提醒动画。</summary>
     public void SetInterval(TimeSpan interval)
     {
         _interval = interval;
-        if (_state == State.CountingDown)
-            _nextReminderAt = _now + interval;
+        var wasReminding = _state == State.Reminding;
+        _state = State.CountingDown;
+        _retryCount = 0;
+        _loopPopCount = 0;
+        _nextReminderAt = _now + interval;
+        if (wasReminding)
+            Raise(new HideReminder());
     }
 
     /// <summary>切换坚持模式，立即生效：当前周期在下一个分岔点按新模式执行。</summary>
@@ -155,7 +162,9 @@ public sealed class ReminderEngine
         _state = State.Reminding;
         _fromLoop = fromLoop;
         _shownAt = _now;
-        Raise(new ShowReminder());
+        // 首次弹出 = 既非循环重弹也非重试重弹；其余皆为 Again
+        var kind = fromLoop || _retryCount > 0 ? ReminderKind.Again : ReminderKind.First;
+        Raise(new ShowReminder(kind));
     }
 
     private void BeginWait()

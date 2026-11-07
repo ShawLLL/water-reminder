@@ -41,6 +41,41 @@ public class ReminderEngineTests
     }
 
     [Fact]
+    public void ShowReminder_kind_distinguishes_first_pop_from_repeats()
+    {
+        var engine = new ReminderEngine(TimeSpan.FromMinutes(60));
+        var events = new List<EngineEvent>();
+        engine.EventRaised += events.Add;
+
+        engine.Tick(TimeSpan.FromMinutes(60));                    // 首次弹出
+        Assert.Equal(ReminderKind.First, Assert.IsType<ShowReminder>(Assert.Single(events)).Kind);
+
+        events.Clear();
+        engine.Tick(TimeSpan.FromMinutes(60) + IgnoreWindow);     // 忽略 → 隐藏（HideReminder）
+        engine.Tick(TimeSpan.FromMinutes(60) + IgnoreWindow + RetryDelay);  // 3 分钟后重弹
+        Assert.Equal(ReminderKind.Again, Assert.Single(events.OfType<ShowReminder>()).Kind);
+
+        // 点击记录后新一轮：kind 复位为 First
+        engine.Click();
+        events.Clear();
+        engine.Tick(TimeSpan.FromMinutes(63) + IgnoreWindow + TimeSpan.FromMinutes(60));
+        Assert.Equal(ReminderKind.First, Assert.IsType<ShowReminder>(Assert.Single(events)).Kind);
+    }
+
+    [Fact]
+    public void Loop_wakeup_repop_is_kind_again()
+    {
+        var engine = new ReminderEngine(TimeSpan.FromMinutes(60), PersistenceMode.LoopEndless);
+        var events = new List<EngineEvent>();
+        engine.EventRaised += events.Add;
+
+        var t = ExhaustFourChances(engine, TimeSpan.FromMinutes(60));   // 用尽 4 次 → 转循环
+        events.Clear();
+        engine.Tick(t + LoopDelay);                                     // 循环唤醒重弹
+        Assert.Equal(ReminderKind.Again, Assert.IsType<ShowReminder>(Assert.Single(events)).Kind);
+    }
+
+    [Fact]
     public void Click_while_reminding_records_drink_and_restarts_full_interval()
     {
         var engine = new ReminderEngine(TimeSpan.FromMinutes(60));
@@ -88,6 +123,51 @@ public class ReminderEngineTests
         engine.Tick(TimeSpan.FromMinutes(34));
         Assert.Empty(events);
         engine.Tick(TimeSpan.FromMinutes(35));
+        Assert.IsType<ShowReminder>(Assert.Single(events));
+    }
+
+    [Fact]
+    public void SetInterval_during_retry_wait_resets_countdown_from_now()
+    {
+        // 用户点"稍后"进入重试等待期间改间隔：应立刻从当前时刻重新起算，而不是沿用旧流程
+        var engine = new ReminderEngine(TimeSpan.FromMinutes(60));
+        var events = new List<EngineEvent>();
+        engine.EventRaised += events.Add;
+
+        engine.Tick(TimeSpan.FromMinutes(60));   // 弹提醒
+        engine.RightClick();                      // 稍后 → RetryWaiting
+        events.Clear();
+
+        engine.SetInterval(TimeSpan.FromMinutes(25));
+        Assert.False(engine.IsReminding);
+
+        // 从修改时刻(60)起算新间隔：下次弹在 60+25=85
+        engine.Tick(TimeSpan.FromMinutes(84));
+        Assert.Empty(events.OfType<ShowReminder>());
+        engine.Tick(TimeSpan.FromMinutes(85));
+        Assert.IsType<ShowReminder>(Assert.Single(events));
+    }
+
+    [Fact]
+    public void SetInterval_while_reminding_hides_reminder_and_resets()
+    {
+        // 提醒弹出期间改间隔：当前提醒收起，并从当前时刻重新起算新间隔
+        var engine = new ReminderEngine(TimeSpan.FromMinutes(60));
+        var events = new List<EngineEvent>();
+        engine.EventRaised += events.Add;
+
+        engine.Tick(TimeSpan.FromMinutes(60));   // 弹提醒
+        events.Clear();
+
+        engine.SetInterval(TimeSpan.FromMinutes(25));
+        Assert.IsType<HideReminder>(Assert.Single(events));   // 收起当前提醒
+        Assert.False(engine.IsReminding);
+
+        // 60+25=85 才再弹，而不是立刻
+        events.Clear();
+        engine.Tick(TimeSpan.FromMinutes(84));
+        Assert.Empty(events);
+        engine.Tick(TimeSpan.FromMinutes(85));
         Assert.IsType<ShowReminder>(Assert.Single(events));
     }
 
