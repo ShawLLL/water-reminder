@@ -7,7 +7,7 @@
 [![.NET 8](https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![WPF](https://img.shields.io/badge/UI-WPF-29B6F6)](https://learn.microsoft.com/dotnet/desktop/wpf/)
 [![Platform](https://img.shields.io/badge/平台-Windows_10%2F11-0078D4?logo=windows)](https://www.microsoft.com/windows)
-[![Tests](https://img.shields.io/badge/测试-39_通过-4CAF50)](tests/)
+[![Tests](https://img.shields.io/badge/测试-57_通过-4CAF50)](tests/)
 
 免安装 · 单文件 exe · 零依赖 · 数据全在本地
 
@@ -45,11 +45,13 @@
 ## 🚀 快速开始
 
 1. 下载最新的 `WaterReminder-vX.X-win-x64.zip`
-2. 解压到任意目录（**保留 `Assets` 文件夹**，托盘图标靠它）
+2. 解压到任意目录（`Assets` 文件夹可选，仅用于自定义托盘图标）
 3. 双击 `WaterReminder.exe` → 跟随首启引导完成设置
 
-> 单文件约 64 MB，自含 .NET 8 运行时——**目标机器什么都不用装**。
+> 单文件约 70 MB，自含 .NET 8 运行时——**目标机器什么都不用装**。
 > 首次启动慢 1–2 秒是单文件解压，属正常现象。
+
+**数据存在哪（便携模式）**：首次启动自动在 exe 旁创建 `data\` 文件夹，设置和每日喝水记录都存里面、跟着 exe 走——整个文件夹放 D 盘/U盘都行，不碰 C 盘。老用户首次运行新版时，程序自动把 `%APPDATA%\WaterReminder` 里的旧数据**复制**进 `data\`（原件保留作备份，确认无误后可自行删除）。仅当 exe 位于只读位置（如 Program Files）时才退回 `%APPDATA%\WaterReminder`。
 
 ## 🎮 使用速查
 
@@ -80,28 +82,29 @@
 - **引擎纯净**：提醒逻辑全部在无 UI 依赖的状态机里，对外只发 `ShowReminder / HideReminder / DrinkRecorded` 事件
 - **作息门控在壳层**：时段外不喂 tick，引擎冻结，次日续走（[ADR 0001](docs/adr/0001-active-hours-gating-in-app-layer.md)）
 - **单文件打包**：自含 + 压缩 + 原生库内嵌（[ADR 0002](docs/adr/0002-single-file-packaging.md)）
-- **数据本地**：`%APPDATA%\WaterReminder\` 下 `settings.json` + 每日 `logs/yyyy-MM-dd.json`，不上传任何东西
+- **数据本地**：exe 旁 `data\`（首次启动自动创建，旧数据自动迁入），只读位置才退回 `%APPDATA%\WaterReminder\`；`settings.json` + 每日 `logs/yyyy-MM-dd.json`，不上传任何东西
+- **悬浮球水位只表达倒计时进度**：不统计饮水毫升或每日饮水目标；角色视觉改版规格见 [方案文档](docs/product/floating-widget-visual-refresh.md)
 
 更多见 [CONTEXT.md](CONTEXT.md)。
+
+二期产品范围、悬浮球状态、数据可靠性和验收基线见 [二期产品设计](docs/product/phase-2.md)。
 
 ## 🛠️ 开发
 
 ```bash
 dotnet build        # 构建
-dotnet test         # 39 个测试（引擎状态机 + 存储/门控）
+dotnet test         # 57 个测试（引擎状态机 + 存储/门控 + 数据目录解析）
 ```
 
-发布单文件 exe：
+发布单文件 exe（每次先清掉 `publish/` 与 `dist/` 全部旧产物，只产出一份权威 exe）：
 
-```bash
-dotnet publish src/WaterReminder.App/WaterReminder.App.csproj -c Release -r win-x64 \
-  --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
-  -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish
+```powershell
+./publish.ps1     # 产物在 dist/WaterReminder/，分发只认这一份
 ```
 
 ## 🗺️ Roadmap
 
-- [ ] 悬浮球水位动画（球内水面随今日进度上涨）
+- [x] 悬浮球阶段视觉：首次/重弹使用不同动图、记录成功图、程序绘制倒计时水位
 - [ ] 周统计视图
 - [ ] 开机自启开关
 - [ ] 自定义提醒文案

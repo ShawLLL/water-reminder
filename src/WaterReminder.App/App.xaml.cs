@@ -16,13 +16,17 @@ public partial class App : Application
     /// <summary>单例守卫：整机只允许一个实例（用户可能从桌面/Downloads 多个副本双击）。</summary>
     private static Mutex? _singleInstance;
 
+    /// <summary>本实例是否持有单例互斥体（第二实例不持有，退出时不能 Release，否则抛 ApplicationException）。</summary>
+    private static bool _ownsMutex;
+
     private ReminderEngine _engine = null!;
     private Stopwatch _clock = null!;
-    private TaskbarIcon _tray = null!;
+    private TaskbarIcon? _tray;
     private FloatingWidget _widget = null!;
     private DashboardWindow? _dashboard;
-    private readonly SettingsStore _settingsStore = new();
-    private readonly DrinkLogStore _drinkLog = new();
+    // 数据根目录：便携模式（exe 旁 data\）优先，否则 %APPDATA%\WaterReminder
+    private readonly SettingsStore _settingsStore = new(DataDirectory.Current);
+    private readonly DrinkLogStore _drinkLog = new(Path.Combine(DataDirectory.Current, "logs"));
     private Settings _settings = new();
     private DateTime _countedDay = DateTime.MinValue;
     private int _todayCount;
@@ -30,6 +34,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         _singleInstance = new Mutex(initiallyOwned: true, "WaterReminder.SingleInstance.v1", out var createdNew);
+        _ownsMutex = createdNew;
         if (!createdNew)
         {
             MessageBox.Show("「你咋还不喝水啊」已经在运行了，看屏幕边缘的悬浮球或托盘图标。", "你咋还不喝水啊");
@@ -59,7 +64,10 @@ public partial class App : Application
             if (DateTime.Now.Date != _countedDay)
                 ReloadTodayCount();
 
-            _widget.Refresh(_engine.IsReminding, _engine.NextReminderIn, _todayCount, isPaused: !active);
+            var interval = TimeSpan.FromMinutes(_settings.IntervalMinutes);
+            var remaining = _engine.NextReminderIn;
+            _widget.Refresh(_engine.IsReminding, remaining,
+                WaterLevel.FromCountdown(interval, remaining), _todayCount, isPaused: !active);
         };
         timer.Start();
 
@@ -83,13 +91,41 @@ public partial class App : Application
             _settingsStore.Save(_settings);
         }
 
+        // 托盘图标是唯一常驻入口：优先 exe 旁的 Assets\app.ico（用户换图自定义），
+        // 缺失回退内嵌资源（单文件分发场景）；都没有才报错干净退出，不留无入口的后台实例
+        System.Drawing.Icon trayIcon;
+        try
+        {
+            var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico");
+            if (File.Exists(iconPath))
+            {
+                trayIcon = new System.Drawing.Icon(iconPath);
+            }
+            else
+            {
+                var res = GetResourceStream(new Uri("pack://application:,,,/Assets/app.ico"));
+                trayIcon = res is null
+                    ? throw new FileNotFoundException("内嵌托盘图标资源缺失")
+                    : new System.Drawing.Icon(res.Stream);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or FileNotFoundException)
+        {
+            MessageBox.Show("启动失败：托盘图标加载失败（Assets\\app.ico 与内嵌资源均不可用）。", "你咋还不喝水啊");
+            Shutdown();
+            return;
+        }
         _tray = new TaskbarIcon
         {
             ToolTipText = "你咋还不喝水啊",
-            Icon = new System.Drawing.Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico")),
+            Icon = trayIcon,
             ContextMenu = BuildTrayMenu(),
         };
         _tray.TrayLeftMouseDown += (_, _) => Dispatcher.Invoke(OpenDashboard);
+
+        // 多屏/DPI/分辨率变化：悬浮球重新夹取到可见工作区
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged +=
+            (_, _) => Dispatcher.Invoke(() => _widget.ReclampToWorkArea());
 
         // 下载后首次运行：先弹引导（欢迎文案 + 基本设置），完成前每轮启动都会再弹
         if (!_settings.SetupCompleted)
@@ -98,8 +134,10 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _tray.Dispose();
-        _singleInstance?.ReleaseMutex();
+        // 单例拒绝/图标缺失等路径会在 _tray 赋值前就 Shutdown，这里必须判空
+        _tray?.Dispose();
+        if (_ownsMutex)
+            _singleInstance?.ReleaseMutex();
         _singleInstance?.Dispose();
         base.OnExit(e);
     }
@@ -114,8 +152,8 @@ public partial class App : Application
     {
         switch (@event)
         {
-            case ShowReminder:
-                _widget.OnReminding();
+            case ShowReminder show:
+                _widget.OnReminding(show.Kind);
                 break;
 
             case HideReminder:
@@ -123,11 +161,18 @@ public partial class App : Application
                 break;
 
             case DrinkRecorded:
-                // 引擎时间是无启动起算的流逝时间，记录采用墙钟（与事件同拍，误差 ≤1 个 tick）
-                _drinkLog.Append(DateTime.Now);
-                _todayCount++;
-                _widget.OnDrinkRecorded();
-                _dashboard?.Refresh();
+                // 引擎时间是无启动起算的流逝时间，记录采用墙钟（与事件同拍，误差 ≤1 个 tick）。
+                // 只有日志真正落盘才给正反馈/加计数；失败给非阻断错误提示（倒计时已按点击成功处理，不连弹）
+                if (_drinkLog.Append(DateTime.Now))
+                {
+                    _todayCount++;
+                    _widget.OnDrinkRecorded();
+                    _dashboard?.Refresh();
+                }
+                else
+                {
+                    _widget.OnDrinkFailed();
+                }
                 break;
         }
     }
@@ -182,7 +227,8 @@ public partial class App : Application
         var window = new SettingsWindow(_settings,
             (minutes, mode, start, end, edge, ballSize) =>
             {
-                // 完成一次显式设置（无论首启引导还是托盘菜单）即视为完成首次引导
+                // 首启语义（ADR 见 docs/product/phase-2.md 3.6）：只有引导窗的「开始使用」
+                // 才把 SetupCompleted 置真；普通设置窗口的应用不再附带完成引导
                 _settings = _settings with
                 {
                     IntervalMinutes = minutes,
@@ -191,7 +237,7 @@ public partial class App : Application
                     ActiveEnd = end,
                     Edge = edge,
                     BallSize = ballSize,
-                    SetupCompleted = true,
+                    SetupCompleted = firstRun || _settings.SetupCompleted,
                 };
                 _engine.SetInterval(TimeSpan.FromMinutes(minutes));
                 _engine.SetMode(mode);

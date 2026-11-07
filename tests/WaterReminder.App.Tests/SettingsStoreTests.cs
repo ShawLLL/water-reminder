@@ -99,4 +99,33 @@ public class SettingsStoreTests : IDisposable
         Assert.False(settings.SetupCompleted);
         Assert.Equal(60, settings.IntervalMinutes);
     }
+
+    [Fact]
+    public void Save_WhenFileLocked_ReturnsFalseInsteadOfThrowing()
+    {
+        // C 盘锁死/文件被杀软占用场景：写不进去可以丢设置，但绝不能崩进程
+        Directory.CreateDirectory(_dir);
+        var path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, "{}");
+        using var lockHandle = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var store = new SettingsStore(_dir);
+
+        var saved = store.Save(new Settings());
+
+        Assert.False(saved);
+    }
+
+    [Fact]
+    public void Load_WhenFileLocked_FallsBackToDefaults()
+    {
+        Directory.CreateDirectory(_dir);
+        var path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, "{}");
+        using var lockHandle = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var store = new SettingsStore(_dir);
+
+        var settings = store.Load();
+
+        Assert.Equal(60, settings.IntervalMinutes);
+    }
 }

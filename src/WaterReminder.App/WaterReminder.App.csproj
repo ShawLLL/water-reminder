@@ -16,10 +16,21 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>WaterReminder</AssemblyName>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>0.5.1</Version>
+    <Product>你咋还不喝水啊</Product>
+    <Description>到点弹出的喝水提醒：屏幕边缘悬浮球 + 托盘，喝水打卡与作息时段</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="Assets\app.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 角色素材与托盘图标只以 Resource 嵌入程序集（pack URI 加载）。
+         切勿同时以 Content 重复包含 app.ico：pack URI 会优先解析成 Content 磁盘文件，
+         单文件发布下该文件不存在（path1=null），打开任何带 Icon 的窗口即 XamlParseException 崩溃。
+         exe 旁的"自定义图标"副本由 publish.ps1 复制进 dist，运行时代码自行按路径探测。 -->
+    <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\bubu-drinking.gif" />
+    <Resource Include="Assets\bubu-reminder-again.gif" />
+    <Resource Include="Assets\bubu-happy.gif" />
   </ItemGroup>
 
 </Project>

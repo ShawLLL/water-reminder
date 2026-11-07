@@ -56,12 +56,33 @@ public sealed class SettingsStore
         {
             // 文件损坏：回退默认值，下次保存时覆盖修复
         }
+        catch (IOException)
+        {
+            // 文件被占用/磁盘异常：回退默认值，不崩进程
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 目录无权限（如锁死的 C 盘）：回退默认值，不崩进程
+        }
         return new Settings();
     }
 
-    public void Save(Settings settings)
+    /// <summary>保存设置。返回是否真正落盘；磁盘满/无权限/被占用时返回 false，不抛异常崩进程。</summary>
+    public bool Save(Settings settings)
     {
-        Directory.CreateDirectory(_directoryPath);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(settings, JsonOptions));
+        try
+        {
+            Directory.CreateDirectory(_directoryPath);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(settings, JsonOptions));
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 }
